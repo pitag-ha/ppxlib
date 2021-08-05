@@ -160,3 +160,70 @@ module Find_version : sig
 
   val from_magic : string -> t
 end
+
+type _ concrete_ocaml_version =
+  | O_410 : OCaml_410.types concrete_ocaml_version
+  | O_411 : OCaml_411.types concrete_ocaml_version
+  | O_412 : OCaml_412.types concrete_ocaml_version
+
+type ('a, 'b) eq =
+  | Refl : ('a, 'a) eq
+
+val same_version : ('a concrete_ocaml_version * 'b concrete_ocaml_version) -> ('a, 'b) eq option
+
+type 'a get_structure =
+  'x constraint 'a _types = < structure : 'x; .. >
+type 'a get_signature =
+  'x constraint 'a _types = < signature : 'x; .. >
+type 'a get_toplevel_phrase =
+  'x constraint 'a _types = < toplevel_phrase : 'x; .. >
+type 'a get_core_type =
+  'x constraint 'a _types = < core_type : 'x; .. >
+type 'a get_expression =
+  'x constraint 'a _types = < expression : 'x; .. >
+type 'a get_pattern =
+  'x constraint 'a _types = < pattern : 'x; .. >
+type 'a get_case =
+  'x constraint 'a _types = < case : 'x; .. >
+type 'a get_type_declaration =
+  'x constraint 'a _types = < type_declaration : 'x; .. >
+type 'a get_type_extension =
+  'x constraint 'a _types = < type_extension : 'x; .. >
+type 'a get_extension_constructor =
+  'x constraint 'a _types = < extension_constructor : 'x; .. >
+
+type 'types ocaml_version =
+  (module OCaml_version
+    with type Ast.Parsetree.structure = 'types get_structure
+     and type Ast.Parsetree.signature = 'types get_signature
+     and type Ast.Parsetree.toplevel_phrase = 'types get_toplevel_phrase
+     and type Ast.Parsetree.core_type = 'types get_core_type
+     and type Ast.Parsetree.expression = 'types get_expression
+     and type Ast.Parsetree.pattern = 'types get_pattern
+     and type Ast.Parsetree.case = 'types get_case
+     and type Ast.Parsetree.type_declaration = 'types get_type_declaration
+     and type Ast.Parsetree.type_extension = 'types get_type_extension
+     and type Ast.Parsetree.extension_constructor = 'types get_extension_constructor
+  )
+
+type ('from, 'to_) migration_functions = {
+  copy_structure: 'from get_structure -> 'to_ get_structure;
+  copy_signature: 'from get_signature -> 'to_ get_signature;
+  copy_toplevel_phrase: 'from get_toplevel_phrase -> 'to_ get_toplevel_phrase;
+  copy_core_type: 'from get_core_type -> 'to_ get_core_type;
+  copy_expression: 'from get_expression -> 'to_ get_expression;
+  copy_pattern: 'from get_pattern -> 'to_ get_pattern;
+  copy_case: 'from get_case -> 'to_ get_case;
+  copy_type_declaration: 'from get_type_declaration -> 'to_ get_type_declaration;
+  copy_type_extension: 'from get_type_extension -> 'to_ get_type_extension;
+  copy_extension_constructor: 'from get_extension_constructor -> 'to_ get_extension_constructor;
+}
+
+type 'a concrete_ocaml_version_definition = OCaml_definition : {
+    current: 'a concrete_ocaml_version;
+    ast: 'a ocaml_version;
+    prev: ('previous concrete_ocaml_version * ('a, 'previous) migration_functions) option;
+    next: ('next concrete_ocaml_version * ('a, 'next) migration_functions) option;
+  } -> 'a concrete_ocaml_version_definition
+
+val define : 'a concrete_ocaml_version -> 'a concrete_ocaml_version_definition

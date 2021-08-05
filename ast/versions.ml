@@ -274,129 +274,6 @@ struct
   )
 end
 
-type 'from immediate_migration =
-  | No_migration : 'from immediate_migration
-  | Immediate_migration
-    :  ('from, 'to_) migration_functions * 'to_ ocaml_version
-      -> 'from immediate_migration
-
-let immediate_migration
-    (*$ foreach_type (fun _ s -> printf "    (type %s)\n" s) *)
-    (type structure)
-    (type signature)
-    (type toplevel_phrase)
-    (type core_type)
-    (type expression)
-    (type pattern)
-    (type case)
-    (type type_declaration)
-    (type type_extension)
-    (type extension_constructor)
-(*$*)
-    ((module A) : <
-     (*$ foreach_type (fun _ s -> printf  "     %-21s : %s;\n" s s) *)
-     structure             : structure;
-     signature             : signature;
-     toplevel_phrase       : toplevel_phrase;
-     core_type             : core_type;
-     expression            : expression;
-     pattern               : pattern;
-     case                  : case;
-     type_declaration      : type_declaration;
-     type_extension        : type_extension;
-     extension_constructor : extension_constructor;
-(*$*)
-     > ocaml_version)
-    direction
-  =
-  let version = match direction with
-    | `Next -> A.migration_info.next_version
-    | `Previous -> A.migration_info.previous_version
-  in
-  match version with
-  | Undefined -> No_migration
-  | Migration (_, funs, to_) -> Immediate_migration (funs, to_)
-  | _ -> assert false
-
-let migrate
-    (*$ foreach_type (fun _ s -> printf "    (type %s1) (type %s2)\n" s s) *)
-    (type structure1) (type structure2)
-    (type signature1) (type signature2)
-    (type toplevel_phrase1) (type toplevel_phrase2)
-    (type core_type1) (type core_type2)
-    (type expression1) (type expression2)
-    (type pattern1) (type pattern2)
-    (type case1) (type case2)
-    (type type_declaration1) (type type_declaration2)
-    (type type_extension1) (type type_extension2)
-    (type extension_constructor1) (type extension_constructor2)
-(*$*)
-    ((module A) : <
-     (*$ foreach_type (fun _ s -> printf "     %-21s : %s1;\n" s s) *)
-     structure             : structure1;
-     signature             : signature1;
-     toplevel_phrase       : toplevel_phrase1;
-     core_type             : core_type1;
-     expression            : expression1;
-     pattern               : pattern1;
-     case                  : case1;
-     type_declaration      : type_declaration1;
-     type_extension        : type_extension1;
-     extension_constructor : extension_constructor1;
-(*$*)
-     > ocaml_version)
-    ((module B) : <
-     (*$ foreach_type (fun _ s -> printf "     %-21s : %s2;\n" s s) *)
-     structure             : structure2;
-     signature             : signature2;
-     toplevel_phrase       : toplevel_phrase2;
-     core_type             : core_type2;
-     expression            : expression2;
-     pattern               : pattern2;
-     case                  : case2;
-     type_declaration      : type_declaration2;
-     type_extension        : type_extension2;
-     extension_constructor : extension_constructor2;
-(*$*)
-     > ocaml_version)
-  : (A.types, B.types) migration_functions
-  =
-  match A.Version with
-  | B.Version -> migration_identity
-  | _ ->
-    let direction = if A.version < B.version then `Next else `Previous in
-    let rec migrate (m : A.types immediate_migration) : (A.types, B.types) migration_functions =
-      match m with
-      | No_migration -> assert false
-      | Immediate_migration (f, (module To)) ->
-        match To.Version with
-        | B.Version -> f
-        | _ ->
-          match immediate_migration (module To) direction with
-          | No_migration -> assert false
-          | Immediate_migration (g, to2) ->
-            migrate (Immediate_migration (migration_compose f g, to2))
-    in
-    migrate (immediate_migration (module A) direction)
-
-module Convert (A : OCaml_version) (B : OCaml_version) = struct
-  let {
-    (*$ foreach_type (fun _ s -> printf "    copy_%s;\n" s) *)
-    copy_structure;
-    copy_signature;
-    copy_toplevel_phrase;
-    copy_core_type;
-    copy_expression;
-    copy_pattern;
-    copy_case;
-    copy_type_declaration;
-    copy_type_extension;
-    copy_extension_constructor;
-(*$*)
-  } : (A.types, B.types) migration_functions =
-    migrate (module A) (module B)
-end
-
 (*$ foreach_version (fun n version ->
     printf "module OCaml_%d = struct\n" n;
     printf "  module Ast = Astlib.Ast_%d\n" n;
@@ -548,4 +425,161 @@ module Find_version = struct
             loop tail
     in
     loop all_versions
+end
+
+type _ concrete_ocaml_version =
+  | O_410 : OCaml_410.types concrete_ocaml_version
+  | O_411 : OCaml_411.types concrete_ocaml_version
+  | O_412 : OCaml_412.types concrete_ocaml_version
+
+type ('a, 'b) eq =
+  | Refl : ('a, 'a) eq
+
+let same_version : type a b. a concrete_ocaml_version * b concrete_ocaml_version -> (a, b) eq option =
+  function
+  | O_410  , O_410 -> Some Refl
+  | O_411  , O_411 -> Some Refl
+  | O_412  , O_412 -> Some Refl
+  | (O_410 | O_411 | O_412), _ -> None
+
+
+type _ concrete_ocaml_version_definition = OCaml_definition : {
+    current: 'a concrete_ocaml_version;
+    ast: 'a ocaml_version;
+    prev: ('previous concrete_ocaml_version * ('a, 'previous) migration_functions) option;
+    next: ('next concrete_ocaml_version * ('a, 'next) migration_functions) option;
+  } -> 'a concrete_ocaml_version_definition
+
+let define : type a. a concrete_ocaml_version -> a concrete_ocaml_version_definition =
+  function
+    | O_410 -> let module A_to_B_fun = Migration_functions(OCaml_410)(OCaml_411)(Astlib.Migrate_410_411) in
+               OCaml_definition { current = O_410; ast = (module OCaml_410); prev = None; next = Some (O_411, A_to_B_fun.migration_functions) }
+    | O_411 -> let module A_to_B_fun = Migration_functions(OCaml_411)(OCaml_412)(Astlib.Migrate_411_412) in
+               let module B_to_A_fun = Migration_functions(OCaml_411)(OCaml_410)(Astlib.Migrate_411_410) in
+               OCaml_definition { current = O_411; ast = (module OCaml_411); prev = Some (O_410, B_to_A_fun.migration_functions); next = Some (O_412, A_to_B_fun.migration_functions) }
+    | O_412 -> let module B_to_A_fun = Migration_functions(OCaml_412)(OCaml_411)(Astlib.Migrate_412_411) in
+               OCaml_definition { current = O_412; ast = (module OCaml_412); prev = Some (O_411, B_to_A_fun.migration_functions); next = None }
+
+type 'from immediate_migration =
+  | No_migration : 'from immediate_migration
+  | Immediate_migration
+    :  ('from, 'to_) migration_functions * 'to_ ocaml_version
+      -> 'from immediate_migration
+
+let immediate_migration
+    (*$ foreach_type (fun _ s -> printf "    (type %s)\n" s) *)
+    (type structure)
+    (type signature)
+    (type toplevel_phrase)
+    (type core_type)
+    (type expression)
+    (type pattern)
+    (type case)
+    (type type_declaration)
+    (type type_extension)
+    (type extension_constructor)
+(*$*)
+    ((module A) : <
+     (*$ foreach_type (fun _ s -> printf  "     %-21s : %s;\n" s s) *)
+     structure             : structure;
+     signature             : signature;
+     toplevel_phrase       : toplevel_phrase;
+     core_type             : core_type;
+     expression            : expression;
+     pattern               : pattern;
+     case                  : case;
+     type_declaration      : type_declaration;
+     type_extension        : type_extension;
+     extension_constructor : extension_constructor;
+(*$*)
+     > ocaml_version)
+    direction
+  =
+  (* let ast_with_migration_info =  *)
+  let version = match direction with
+    | `Next -> A.migration_info.next_version
+    | `Previous -> A.migration_info.previous_version
+  in
+  match version with
+  | Undefined -> No_migration
+  | Migration (_, funs, to_) -> Immediate_migration (funs, to_)
+  | _ -> assert false
+
+let migrate
+    (*$ foreach_type (fun _ s -> printf "    (type %s1) (type %s2)\n" s s) *)
+    (type structure1) (type structure2)
+    (type signature1) (type signature2)
+    (type toplevel_phrase1) (type toplevel_phrase2)
+    (type core_type1) (type core_type2)
+    (type expression1) (type expression2)
+    (type pattern1) (type pattern2)
+    (type case1) (type case2)
+    (type type_declaration1) (type type_declaration2)
+    (type type_extension1) (type type_extension2)
+    (type extension_constructor1) (type extension_constructor2)
+(*$*)
+    ((module A) : <
+     (*$ foreach_type (fun _ s -> printf "     %-21s : %s1;\n" s s) *)
+     structure             : structure1;
+     signature             : signature1;
+     toplevel_phrase       : toplevel_phrase1;
+     core_type             : core_type1;
+     expression            : expression1;
+     pattern               : pattern1;
+     case                  : case1;
+     type_declaration      : type_declaration1;
+     type_extension        : type_extension1;
+     extension_constructor : extension_constructor1;
+(*$*)
+     > ocaml_version)
+    ((module B) : <
+     (*$ foreach_type (fun _ s -> printf "     %-21s : %s2;\n" s s) *)
+     structure             : structure2;
+     signature             : signature2;
+     toplevel_phrase       : toplevel_phrase2;
+     core_type             : core_type2;
+     expression            : expression2;
+     pattern               : pattern2;
+     case                  : case2;
+     type_declaration      : type_declaration2;
+     type_extension        : type_extension2;
+     extension_constructor : extension_constructor2;
+(*$*)
+     > ocaml_version)
+  : (A.types, B.types) migration_functions
+  =
+  match A.Version with
+  | B.Version -> migration_identity
+  | _ ->
+    let direction = if A.version < B.version then `Next else `Previous in
+    let rec migrate (m : A.types immediate_migration) : (A.types, B.types) migration_functions =
+      match m with
+      | No_migration -> assert false
+      | Immediate_migration (f, (module To)) ->
+        match To.Version with
+        | B.Version -> f
+        | _ ->
+          match immediate_migration (module To) direction with
+          | No_migration -> assert false
+          | Immediate_migration (g, to2) ->
+            migrate (Immediate_migration (migration_compose f g, to2))
+    in
+    migrate (immediate_migration (module A) direction)
+
+module Convert (A : OCaml_version) (B : OCaml_version) = struct
+  let {
+    (*$ foreach_type (fun _ s -> printf "    copy_%s;\n" s) *)
+    copy_structure;
+    copy_signature;
+    copy_toplevel_phrase;
+    copy_core_type;
+    copy_expression;
+    copy_pattern;
+    copy_case;
+    copy_type_declaration;
+    copy_type_extension;
+    copy_extension_constructor;
+(*$*)
+  } : (A.types, B.types) migration_functions =
+    migrate (module A) (module B)
 end
