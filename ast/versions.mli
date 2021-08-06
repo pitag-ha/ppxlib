@@ -219,11 +219,29 @@ type ('from, 'to_) migration_functions = {
   copy_extension_constructor: 'from get_extension_constructor -> 'to_ get_extension_constructor;
 }
 
-type 'a concrete_ocaml_version_definition = OCaml_definition : {
-    current: 'a concrete_ocaml_version;
-    ast: 'a ocaml_version;
-    prev: ('previous concrete_ocaml_version * ('a, 'previous) migration_functions) option;
-    next: ('next concrete_ocaml_version * ('a, 'next) migration_functions) option;
-  } -> 'a concrete_ocaml_version_definition
+type _ concrete_ocaml_version_definition =
+  | OCaml_definition : {
+      current : 'a concrete_ocaml_version;
+      version : int;
+      ast :
+        (module Ast
+           with type Parsetree.structure = 'a get_structure
+            and type Parsetree.signature = 'a get_signature
+            and type Parsetree.toplevel_phrase = 'a get_toplevel_phrase
+            and type Parsetree.core_type = 'a get_core_type
+            and type Parsetree.expression = 'a get_expression
+            and type Parsetree.pattern = 'a get_pattern
+            and type Parsetree.case = 'a get_case
+            and type Parsetree.type_declaration = 'a get_type_declaration
+            and type Parsetree.type_extension = 'a get_type_extension
+            and type Parsetree.extension_constructor = 'a
+                                                       get_extension_constructor);
+      previous :
+        ('previous concrete_ocaml_version * ('a, 'previous) migration_functions)
+        option;
+      next :
+        ('next concrete_ocaml_version * ('a, 'next) migration_functions) option;
+    }
+      -> 'a concrete_ocaml_version_definition
 
 val define : 'a concrete_ocaml_version -> 'a concrete_ocaml_version_definition
