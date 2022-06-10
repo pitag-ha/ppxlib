@@ -1,6 +1,8 @@
 unreleased
 ------------
 
+- Add support for OCaml 5.0 (#348, @pitag-ha)
+
 - Add `Code_path.enclosing_module` (#346, @ceastlund)
 
 - Fix Ast_pattern.many (#333, @nojb)
