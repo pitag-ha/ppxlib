@@ -1,5 +1,11 @@
 open! Import
 
+val num_map : int ref
+val num_iter : int ref
+val num_fold : int ref
+val num_fold_map : int ref
+val num_map_with_context : int ref
+
 class map :
   object
     inherit Ppxlib_traverse_builtins.map

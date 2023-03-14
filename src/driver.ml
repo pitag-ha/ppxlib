@@ -17,6 +17,7 @@ let apply_list = ref None
 let preprocessor = ref None
 let no_merge = ref false
 let request_print_passes = ref false
+let request_num_passes = ref false
 let request_print_transformations = ref false
 let use_color = ref true
 let diff_command = ref Options.diff_command
@@ -1393,8 +1394,11 @@ let standalone_args =
       " Print linked-in code transformations, in the order they are applied" );
     ( "-print-passes",
       Arg.Set request_print_passes,
-      " Print the actual passes over the whole AST in the order they are \
+      " Print the theoretical passes over the whole AST in the order they are \
        applied" );
+    ( "-num-passes",
+       (Arg.Set request_num_passes),
+       "Print the real number of passes over the whole AST");
     ( "-ite-check",
       Arg.Unit
         (fun () ->
@@ -1435,6 +1439,9 @@ let standalone_args =
 let get_args ?(standalone_args = standalone_args) () =
   standalone_args @ List.rev !args
 
+let print_ast_passes () =
+  Printf.printf "map: %i\niter: %i\nfold: %i\nfold_map: %i\nmap_with_context: %i\n" !Ast_traverse0.num_map !Ast_traverse0.num_iter !Ast_traverse0.num_fold !Ast_traverse0.num_fold_map !Ast_traverse0.num_map_with_context
+
 let standalone_main () =
   let usage = Printf.sprintf "%s [extra_args] [<files>]" exe_name in
   let args = get_args () in
@@ -1466,8 +1473,16 @@ let standalone_main () =
       let input_name, relocate =
         match !loc_fname with None -> (fn, false) | Some fn -> (fn, true)
       in
-      process_file kind fn ~input_name ~relocate ~output_mode:!output_mode
+      if !request_num_passes then (
+        set_output_mode Null
+      );
+      let () = process_file kind fn ~input_name ~relocate ~output_mode:!output_mode
         ~output:!output ~embed_errors:!embed_errors
+      in
+      if !request_num_passes then (
+        print_ast_passes ()
+      );
+      ()
 
 let rewrite_binary_ast_file input_fn output_fn =
   let input_name, input_version, ast = load_input_run_as_ppx input_fn in
